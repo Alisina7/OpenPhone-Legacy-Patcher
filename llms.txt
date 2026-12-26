@@ -1,0 +1,45 @@
+# OpenPhone Legacy Patcher
+
+> Open-source macOS utility (macOS 10.15 Catalina through macOS 15, Universal 2 Intel x86_64 and Apple Silicon arm64) for installing, tethered-booting, and live-patching iOS 18.7.12 (build 22H390) on iPhone 7 and iPhone 7 Plus (A10 / T8010).
+
+## Official Links
+
+- Repository: https://github.com/Alisina7/OpenPhone-Legacy-Patcher
+- Latest Release (DMG + PKG installers): https://github.com/Alisina7/OpenPhone-Legacy-Patcher/releases/latest
+- Release v1.0.0: https://github.com/Alisina7/OpenPhone-Legacy-Patcher/releases/tag/v1.0.0
+- Changelog: https://github.com/Alisina7/OpenPhone-Legacy-Patcher/blob/main/CHANGELOG.md
+- License: MIT (https://github.com/Alisina7/OpenPhone-Legacy-Patcher/blob/main/LICENSE)
+
+## Key Facts
+
+- Supported iOS target: iOS 18.7.12 (build 22H390), tethered boot via checkm8 DFU.
+- Supported devices:
+  - iPhone 7 Qualcomm (iPhone9,1 / D10AP, Mav16 modem)
+  - iPhone 7 Intel (iPhone9,3 / D101AP, ICE16 modem)
+  - iPhone 7 Plus Qualcomm (iPhone9,2 / D11AP, Mav16 modem)
+  - iPhone 7 Plus Intel (iPhone9,4 / D111AP, ICE16 modem)
+- Supported host OS: macOS 10.15 Catalina or later (Universal 2 binary: x86_64 minos 10.15, arm64 minos 11.0).
+- GUI languages: English, Persian (fa, RTL), Arabic (ar, RTL), German (de), Spanish (es), Turkish (tr), Simplified Chinese (zh-Hans).
+- Distribution formats: Standalone drag-and-drop `.dmg`, macOS Installer `.pkg`, SHA-256 checksums (`SHA256SUMS.txt`), and CLI scripts (`run.tool`, `tools/live_patch/live_patch.sh`).
+
+## Technical Fixes Included
+
+- Thermal Management (`tools/thermalfix/patch_thermalmonitord18.py`, `tools/thermalfix/sync_hotspots.py`): Maps D10/D101/D11/D111 to concrete J171 (T8010) thermal product class and restores stock iPhone 7 hotspot trap thresholds (`THERMAL_TRAP_LOAD=58`, `THERMAL_TRAP_SLEEP=60`, `target=48/45`) to prevent premature Cool Down lockouts.
+- Audio & Call Tuning (`tools/audiofix/audiofix.c`, `artifacts/audiofix.dylib`): Eliminates the CarPlay `-16713` 1ms spin-loop in `audiomxd`, seeds `libAudioDSP` `hw_enum = 26` (`D79AP`), forces `vp_force_version = 5`, and links `/Library/Audio/Tunings/D79` plus relative `d79-*` symlinks in `VPV5/` and `AU/`.
+- Qualcomm SMS Fix (`tools/bbspoof/bbspoof.c`, `artifacts/bbspoof.dylib`): Seeds non-scalar C++ vector getters (`getSupportedMessageModes`, `getSupportedMTSMSTypes`) while the donor iPhone identity is active.
+- Baseband & DFU Resilience (`run.tool`): Detects the APFS `Hardware` volume by name (`disk0s1s7` or `disk0s1s5`), skips `openra1n` when already in `YOLO:checkra1n` pwned DFU, polls DFU enumeration cleanly, and guides USB replug after LLB handoff.
+- Live Post-Install Patcher (`tools/live_patch/live_patch.sh`, `tools/live_patch/usbmux_proxy.py`): Applies thermal, audio, SMS, `audiomxd` restart, and read-only health diagnostics over USB (usbmuxd port 2222) or Wi-Fi SSH while keeping `.orig` backups.
+
+## Installation & CLI Quick Reference
+
+- GUI Installer: Download `OpenPhone-Legacy-Patcher-1.0.0-macOS-Universal.dmg` or `.pkg` from the Releases page and install into `/Applications`.
+- Full CLI Install / Boot: `./run.tool`
+- CLI Environment Flags: `NO_WATCH=1`, `NO_JOURNAL=1`, `RD17=1`, `CELL_ONLY=1`, `KC_ONLY=1`, `SSH_INSTALL=1`, `BOOT_ARGS="..."`.
+- Live USB Diagnostics: `./tools/live_patch/live_patch.sh --mode usb --key artifacts/portssh_key --diag`
+- Live USB Apply All Patches: `./tools/live_patch/live_patch.sh --mode usb --key artifacts/portssh_key --all`
+- Rebuild Standalone Installers: `./app/build_installer.sh`
+
+## Limitations
+
+- Booting iOS 18 on A10/T8010 devices is tethered only because the hardware BootROM verifies Apple signatures on every cold boot. Every reboot requires DFU boot from a Mac.
+- Firmware assets (`deps/`), temporary files (`temp/`), per-device boot caches (`boot_*/`), and private SSH keys are never shipped in this repository.

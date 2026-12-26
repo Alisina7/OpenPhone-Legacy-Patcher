@@ -1,0 +1,10 @@
+deps/
+temp/
+boot_*/
+artifacts/portssh_key
+artifacts/portssh_key.pub
+app/.build/
+dist/
+OpenPhone Legacy Patcher.app/
+.DS_Store
+*.log

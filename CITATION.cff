@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you reference OpenPhone Legacy Patcher in research or technical documentation, please cite it using the metadata below."
+title: "OpenPhone Legacy Patcher"
+version: 1.0.0
+date-released: 2026-12-27
+url: "https://github.com/Alisina7/OpenPhone-Legacy-Patcher"
+repository-code: "https://github.com/Alisina7/OpenPhone-Legacy-Patcher"
+license: MIT
+authors:
+  - name: "Alisina7"
+    alias: "Alisina7"
+keywords:
+  - "iOS 18"
+  - "iPhone 7"
+  - "iPhone 7 Plus"
+  - "A10"
+  - "T8010"
+  - "checkm8"
+  - "tethered boot"
+  - "macOS Catalina"
+  - "Swift"
+  - "AppKit"
+  - "open source"
