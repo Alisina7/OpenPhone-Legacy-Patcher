@@ -961,6 +961,20 @@ function build_overlay
 	# the 15 speaker protection model, as in the 16 port.
 	mkdir -p "$stage/Library/Audio/Plug-Ins/HAL" "$stage/System/Library/FeatureFlags/Domain"
 	cp -a "$src/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin" "$stage/Library/Audio/Plug-Ins/HAL/"
+	# Fix iOS 15 VirtualAudio 'avap' premature CFRelease use-after-release against iOS 18 BTAudioHALPlugin
+	# (prevents audiomxd SIGTRAP crash-loop and 0x8BADF00D white-screen app hangs when AirPods connect).
+	local va_bin="$stage/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio"
+	local va_rc=0
+	python3 -I "$P/tools/audiofix/patch_virtualaudio.py" "$va_bin" "$va_bin.new" || va_rc=$?
+	if (( va_rc == 0 )); then
+		mv "$va_bin.new" "$va_bin"
+		chmod 755 "$va_bin"
+		codesign -f -s - -i com.apple.audio.CoreAudio.VirtualAudio "$stage/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin" 2> /dev/null \
+			|| { user_message 'codesign of VirtualAudio.plugin failed'; exit 1 }
+	elif (( va_rc != 2 )); then
+		user_message 'VirtualAudio AirPods patch failed'
+		exit 1
+	fi
 	cp rootmnt/System/Library/FeatureFlags/Domain/VirtualAudio.plist VirtualAudio.plist
 	PlistBuddy VirtualAudio.plist -c 'delete siri_ducking_for_speaker' 2> /dev/null || true
 	PlistBuddy VirtualAudio.plist -c 'delete siri_recording_flexibility' 2> /dev/null || true
@@ -980,17 +994,11 @@ function build_overlay
 	ln -s "$model_dir" "$stage/Library/Audio/Tunings/$spoof_up"
 	ln -s "$model_dir" "$stage/Library/Audio/Tunings/J172"
 	# D79 (iPhone SE 2) identity used by audiofix.dylib / libAudioDSP VoiceProcessor_v5 & AUSpeakerProtectionV3:
-	# create /Library/Audio/Tunings/D79 and relative d79-* symlinks inside both VPV5/ and AU/.
+	# create /Library/Audio/Tunings/D79 and real rewritten d79-* / d79_* tuning plists inside VPV5/, AU/, and VAD/
+	# so TuningPListMgr's strip name == filename check passes (fixes uplink AGCV2 / 4-mic FIR / TX EQ).
 	ln -s "$model_dir" "$stage/Library/Audio/Tunings/D79"
-	local sub f dst_name board_low=${model_dir:l}
-	for sub in VPV5 AU; do
-		if [[ -d "$stage/Library/Audio/Tunings/$model_dir/$sub" ]]; then
-			for f in "$stage/Library/Audio/Tunings/$model_dir/$sub/${board_low}-"*(N); do
-				dst_name="d79-${${f:t}#${board_low}-}"
-				[[ -e "$stage/Library/Audio/Tunings/$model_dir/$sub/$dst_name" ]] || ln -s "${f:t}" "$stage/Library/Audio/Tunings/$model_dir/$sub/$dst_name"
-			done
-		fi
-	done
+	python3 -I "$P/tools/audiofix/sync_d79_tunings.py" "$stage/Library/Audio/Tunings/$model_dir" "${model_dir:l}" \
+		|| { user_message 'sync_d79_tunings failed'; exit 1 }
 	# 17 haptic server needs the DefaultWithFullStrength locality (ringtones/previews play with it); derive it from
 	# this model's own layers, the way the SE 2 17 config does (tools/haptics_fullstrength.py, PORT_LOG 2026-12-07)
 	python3 -I "$P/tools/haptics_fullstrength.py" "$stage/Library/Audio/Tunings/$model_dir/Haptics/hapticengineconfig.plist" || { user_message "haptics_fullstrength failed"; exit 1 }
@@ -1289,7 +1297,8 @@ EOF
 	rm csd_ents.plist
 
 	# AudioFix: weakly injected into audiomxd only (fixes CarPlay -16713 1ms spin-loop and seeds libAudioDSP
-	# hw_enum=26 / vp_force_version=5 so call audio uses native D10 VPV5 and AU tunings via d79-* symlinks).
+	# hw_enum=26 / vp_force_version=5 so call audio uses native D10 VPV5/AU/VAD tunings via rewritten d79-*
+	# plists; paired with VirtualAudio.plugin 'avap' patch for AirPods/Bluetooth stability).
 	local afix="$artifacts_path/audiofix.dylib" amxd=usr/libexec/audiomxd
 	[[ -s "$afix" ]] || { user_message 'missing artifacts/audiofix.dylib (build with tools/audiofix/build.sh)'; exit 1 }
 	[[ -s "rootmnt/$amxd" ]] || { user_message "no $amxd in the 18 root"; exit 1 }

@@ -6,7 +6,7 @@
 
 - Repository: https://github.com/Alisina7/OpenPhone-Legacy-Patcher
 - Latest Release (DMG + PKG installers): https://github.com/Alisina7/OpenPhone-Legacy-Patcher/releases/latest
-- Release v1.0.0: https://github.com/Alisina7/OpenPhone-Legacy-Patcher/releases/tag/v1.0.0
+- Release v1.0.1: https://github.com/Alisina7/OpenPhone-Legacy-Patcher/releases/tag/v1.0.1
 - Changelog: https://github.com/Alisina7/OpenPhone-Legacy-Patcher/blob/main/CHANGELOG.md
 - License: MIT (https://github.com/Alisina7/OpenPhone-Legacy-Patcher/blob/main/LICENSE)
 
@@ -25,14 +25,14 @@
 ## Technical Fixes Included
 
 - Thermal Management (`tools/thermalfix/patch_thermalmonitord18.py`, `tools/thermalfix/sync_hotspots.py`): Maps D10/D101/D11/D111 to concrete J171 (T8010) thermal product class and restores stock iPhone 7 hotspot trap thresholds (`THERMAL_TRAP_LOAD=58`, `THERMAL_TRAP_SLEEP=60`, `target=48/45`) to prevent premature Cool Down lockouts.
-- Audio & Call Tuning (`tools/audiofix/audiofix.c`, `artifacts/audiofix.dylib`): Eliminates the CarPlay `-16713` 1ms spin-loop in `audiomxd`, seeds `libAudioDSP` `hw_enum = 26` (`D79AP`), forces `vp_force_version = 5`, and links `/Library/Audio/Tunings/D79` plus relative `d79-*` symlinks in `VPV5/` and `AU/`.
+- Audio, AirPods & Call Tuning (`tools/audiofix/audiofix.c`, `tools/audiofix/patch_virtualaudio.py`, `tools/audiofix/sync_d79_tunings.py`, `artifacts/audiofix.dylib`): Eliminates the CarPlay `-16713` 1ms spin-loop in `audiomxd`, patches iOS 15.8.8 `VirtualAudio.plugin`'s `'avap'` premature `CFRelease` crash-loop when AirPods/Bluetooth headphones connect (fixing missing headphone icon and `0x8BADF00D` white-screen hangs), seeds `libAudioDSP` `hw_enum = 26` (`D79AP`), forces `vp_force_version = 5`, and writes real rewritten `d79-*` / `d79_*` tuning plists in `VPV5/`, `AU/`, and `VAD/` so `AGCV2` and 4-mic uplink FIRs load cleanly.
 - Qualcomm SMS Fix (`tools/bbspoof/bbspoof.c`, `artifacts/bbspoof.dylib`): Seeds non-scalar C++ vector getters (`getSupportedMessageModes`, `getSupportedMTSMSTypes`) while the donor iPhone identity is active.
 - Baseband & DFU Resilience (`run.tool`): Detects the APFS `Hardware` volume by name (`disk0s1s7` or `disk0s1s5`), skips `openra1n` when already in `YOLO:checkra1n` pwned DFU, polls DFU enumeration cleanly, and guides USB replug after LLB handoff.
 - Live Post-Install Patcher (`tools/live_patch/live_patch.sh`, `tools/live_patch/usbmux_proxy.py`): Applies thermal, audio, SMS, `audiomxd` restart, and read-only health diagnostics over USB (usbmuxd port 2222) or Wi-Fi SSH while keeping `.orig` backups.
 
 ## Installation & CLI Quick Reference
 
-- GUI Installer: Download `OpenPhone-Legacy-Patcher-1.0.0-macOS-Universal.dmg` or `.pkg` from the Releases page and install into `/Applications`.
+- GUI Installer: Download `OpenPhone-Legacy-Patcher-1.0.1-macOS-Universal.dmg` or `.pkg` from the Releases page and install into `/Applications`.
 - Full CLI Install / Boot: `./run.tool`
 - CLI Environment Flags: `NO_WATCH=1`, `NO_JOURNAL=1`, `RD17=1`, `CELL_ONLY=1`, `KC_ONLY=1`, `SSH_INSTALL=1`, `BOOT_ARGS="..."`.
 - Live USB Diagnostics: `./tools/live_patch/live_patch.sh --mode usb --key artifacts/portssh_key --diag`

@@ -5,7 +5,7 @@ set -euo pipefail
 APP_DIR=${0:A:h}
 REPO_ROOT=${APP_DIR:h}
 APP_NAME="OpenPhone Legacy Patcher"
-VERSION="1.0.0"
+VERSION="1.0.1"
 APP_PATH="$REPO_ROOT/$APP_NAME.app"
 DIST_DIR="$REPO_ROOT/dist"
 STAGE="$(mktemp -d)"
@@ -28,7 +28,7 @@ mkdir -p "$DMG_STAGE"
 ditto "$APP_PATH" "$DMG_STAGE/$APP_NAME.app"
 ln -s /Applications "$DMG_STAGE/Applications"
 cat > "$DMG_STAGE/INSTALL.txt" <<'EOF'
-OpenPhone Legacy Patcher v1.0.0
+OpenPhone Legacy Patcher v1.0.1
 ================================
 
 1. Drag "OpenPhone Legacy Patcher.app" into the Applications folder.
@@ -62,9 +62,9 @@ h1 { font-size: 18px; margin-bottom: 8px; }
 p { line-height: 1.5; }
 </style></head>
 <body>
-<h1>OpenPhone Legacy Patcher 1.0.0</h1>
+<h1>OpenPhone Legacy Patcher 1.0.1</h1>
 <p>This installer copies <strong>OpenPhone Legacy Patcher.app</strong> into your <strong>Applications</strong> folder.</p>
-<p>Includes standalone payload support for installing, tethered-booting, and live-patching iOS 18.7.12 on iPhone 7 and iPhone 7 Plus (A10 / T8010).</p>
+<p>Includes standalone payload support for installing, tethered-booting, and live-patching iOS 18.7.12 on iPhone 7 and iPhone 7 Plus (A10 / T8010), including the AirPods Bluetooth audio crash-loop fix and rewritten D79 uplink microphone tunings.</p>
 <p>Supports macOS 10.15 Catalina and later (Universal 2: Intel x86_64 and Apple Silicon arm64).</p>
 </body>
 </html>

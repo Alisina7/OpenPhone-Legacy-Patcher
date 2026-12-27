@@ -56,7 +56,7 @@ final class AppSettings {
         let targetURL = appSupportBase.appendingPathComponent("OpenPhone Legacy Patcher", isDirectory: true)
         let targetPath = targetURL.path
 
-        let shortVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        let shortVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.1"
         let buildVer = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "100"
         let expectedVersion = "\(shortVer)-\(buildVer)"
         let markerPath = (targetPath as NSString).appendingPathComponent(".oplp_payload_version")

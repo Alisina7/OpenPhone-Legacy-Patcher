@@ -119,7 +119,7 @@ let eyebrowAttrs: [NSAttributedString.Key: Any] = [
     .foregroundColor: NSColor(calibratedRed: 0.46, green: 0.75, blue: 0.98, alpha: 1.0),
     .kern: 1.4,
 ]
-("OPEN-SOURCE MACOS UTILITY  |  V1.0.0" as NSString).draw(at: NSPoint(x: textX, y: 444), withAttributes: eyebrowAttrs)
+("OPEN-SOURCE MACOS UTILITY  |  V1.0.1" as NSString).draw(at: NSPoint(x: textX, y: 444), withAttributes: eyebrowAttrs)
 
 // Main title
 let titleAttrs: [NSAttributedString.Key: Any] = [

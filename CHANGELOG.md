@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.1 — AirPods Bluetooth Crash-Loop & Call Uplink Mic Fix
+
+Fixes two critical audio bugs discovered on live iPhone 7 (`D10AP`) hardware running iOS 18.7.12 (`22H390`).
+
+### Audio & Bluetooth Fixes
+- **AirPods / Bluetooth `audiomxd` Crash-Loop (`tools/audiofix/patch_virtualaudio.py`):** Patches a premature `CFRelease` (`bl ~CACFObject` -> `nop`) in iOS 15.8.8 `VirtualAudio.plugin/VirtualAudio` (`Device_BluetoothUnified_Aspen.cpp:409`, `'avap'` property handler) triggered by iOS 18's `BTAudioHALPlugin.driver`. Stops the 5-second `SIGTRAP` crash loop in `audiomxd`, restores the headphone status bar icon, and eliminates `0x8BADF00D` white-screen app hangs when AirPods or Bluetooth audio devices connect.
+- **Call Uplink Microphone Gain (`tools/audiofix/sync_d79_tunings.py`):** Replaces `d79-*` symlinks in `VPV5/`, `AU/`, and `VAD/` with real plist copies whose internal `"name"` and `"displayname"` match their `d79-*` / `d79_*` filenames (without modifying original `d10-*` / `d11-*` files). Eliminates `TuningPListMgr.cpp:424` rejections so `AGCV2`, 4-mic FIR filters, beamformer, and TX EQ load properly during calls.
+- Integrated both fixes into both `run.tool` (install-time overlay) and `tools/live_patch/live_patch.sh` (live USB/Wi-Fi SSH patcher with `.orig` backups).
+- Updated `live_patch.sh --diag` to display `VirtualAudio` backup status and real vs. symlink `d79` tuning counts without relying on `tr`.
+
+### macOS Application & Installers
+- Bumped version to `1.0.1` (`CFBundleVersion` `101`), updated audio option labels across all 7 languages, refreshed `docs/screenshots/social-preview.png`, and rebuilt Universal 2 `.dmg` and `.pkg` installers.
+
 ## 1.0.0 — Initial Public Release
 
 First standalone open-source release of **OpenPhone Legacy Patcher** for installing, tethered-booting, and live-patching **iOS 18.7.12** (`22H390`) on **iPhone 7** and **iPhone 7 Plus** (`A10 / T8010`).

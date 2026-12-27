@@ -33,7 +33,7 @@ Connection options:
 
 Actions:
   --thermal            Deploy stock iPhone 7 thermal thresholds + J171 thermalmonitord patch
-  --audio              Deploy audiofix.dylib, inject audiomxd, add D79 VPV5/AU symlinks
+  --audio              Deploy audiofix.dylib, patch VirtualAudio (AirPods fix), rewrite D79 tunings
   --sms                Deploy bbspoof.dylib (Qualcomm SMS vector fix) and restart CommCenter
   --restart-audio      Restart audiomxd (clears stuck Actuator / VibeSynthEngine BUSY)
   --diag               Run read-only live health diagnostics
@@ -178,28 +178,35 @@ if [[ $DO_AUDIO -eq 1 ]]; then
 		echo "[audio] /usr/libexec/audiomxd already contains audiofix.dylib load command"
 	fi
 
-	# Create /Library/Audio/Tunings/D79 symlink and d79-* symlinks inside VPV5/ and AU/
-	rssh "
-		set -e
-		T=/Library/Audio/Tunings
-		if [ -d \"\$T/$BOARD_DIR\" ]; then
-			[ -e \"\$T/D79\" ] || [ -L \"\$T/D79\" ] || ln -s \"$BOARD_DIR\" \"\$T/D79\"
-			for sub in VPV5 AU; do
-				dir=\"\$T/$BOARD_DIR/\$sub\"
-				[ -d \"\$dir\" ] || continue
-				cd \"\$dir\"
-				count=0
-				for f in ${BOARD_LOW}-*; do
-					[ -e \"\$f\" ] || continue
-					dst=\"d79-\${f#${BOARD_LOW}-}\"
-					[ -e \"\$dst\" ] || [ -L \"\$dst\" ] || { ln -s \"\$f\" \"\$dst\"; count=\$((count+1)); }
-				done
-				echo \"[audio] \$dir: added \$count d79-* symlink(s)\"
-			done
-		else
-			echo \"[audio] WARNING: \$T/$BOARD_DIR not found\"
-		fi
-	"
+	# Patch VirtualAudio.plugin for iOS 18 BTAudioHALPlugin 'avap' premature CFRelease crash-loop (AirPods)
+	rssh "test -f /Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio.orig || cp /Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio /Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio.orig"
+	rpull "/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio" "$TMPDIR_WORK/VirtualAudio.cur"
+	va_rc=0
+	python3 -I "$TOOLS/audiofix/patch_virtualaudio.py" "$TMPDIR_WORK/VirtualAudio.cur" "$TMPDIR_WORK/VirtualAudio.patched" || va_rc=$?
+	if [[ $va_rc -eq 0 ]]; then
+		codesign -f -s - -i com.apple.audio.CoreAudio.VirtualAudio "$TMPDIR_WORK/VirtualAudio.patched"
+		rpush "$TMPDIR_WORK/VirtualAudio.patched" "/Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio.new"
+		rssh "chmod 755 /Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio.new && chown root:wheel /Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio.new && mv /Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio.new /Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio"
+		echo "[audio] Patched VirtualAudio.plugin (AirPods 'avap' fix, .orig preserved)"
+	elif [[ $va_rc -eq 2 ]]; then
+		echo "[audio] VirtualAudio.plugin already patched; left unchanged"
+	else
+		echo "ERROR: VirtualAudio.plugin patch failed (exit $va_rc)" >&2
+		exit 1
+	fi
+
+	# Create /Library/Audio/Tunings/D79 symlink and real rewritten d79-* / d79_* plists inside VPV5/, AU/, and VAD/
+	if rssh "[ -d /Library/Audio/Tunings/$BOARD_DIR ]"; then
+		rssh "[ -e /Library/Audio/Tunings/D79 ] || [ -L /Library/Audio/Tunings/D79 ] || ln -s '$BOARD_DIR' /Library/Audio/Tunings/D79"
+		mkdir -p "$TMPDIR_WORK/tunings_src" "$TMPDIR_WORK/tunings_d79"
+		rssh "cd /Library/Audio/Tunings/$BOARD_DIR && find VPV5 AU VAD -maxdepth 1 -type f \\( -name '${BOARD_LOW}-*' -o -name '${BOARD_LOW}_*' \\) 2>/dev/null | tar -cf - -T -" | tar -xf - -C "$TMPDIR_WORK/tunings_src"
+		python3 -I "$TOOLS/audiofix/sync_d79_tunings.py" "$TMPDIR_WORK/tunings_src" "$BOARD_LOW" --out-dir "$TMPDIR_WORK/tunings_d79"
+		rssh "rm -f /Library/Audio/Tunings/$BOARD_DIR/VPV5/d79-* /Library/Audio/Tunings/$BOARD_DIR/AU/d79-* /Library/Audio/Tunings/$BOARD_DIR/VAD/d79_*"
+		tar --no-mac-metadata -cf - -C "$TMPDIR_WORK/tunings_d79" . | rssh "tar -xf - -C /Library/Audio/Tunings/$BOARD_DIR && chown root:wheel /Library/Audio/Tunings/$BOARD_DIR/VPV5/d79-* /Library/Audio/Tunings/$BOARD_DIR/AU/d79-* /Library/Audio/Tunings/$BOARD_DIR/VAD/d79_* 2>/dev/null || true && chmod 644 /Library/Audio/Tunings/$BOARD_DIR/VPV5/d79-* /Library/Audio/Tunings/$BOARD_DIR/AU/d79-* /Library/Audio/Tunings/$BOARD_DIR/VAD/d79_* 2>/dev/null || true"
+		echo "[audio] Installed real rewritten d79 tuning plists in VPV5/, AU/, and VAD/"
+	else
+		echo "[audio] WARNING: /Library/Audio/Tunings/$BOARD_DIR not found"
+	fi
 
 	rssh "killall -9 audiomxd 2>/dev/null || true"
 	echo "[audio] Restarted audiomxd"
@@ -236,7 +243,15 @@ if [[ $DO_DIAG -eq 1 ]]; then
 		ps aux | grep -E "thermalmonitord|audiomxd|CommCenter|misd|pfd" | grep -v grep || true
 		echo ""
 		echo "-- Installed Patches --"
-		ls -la /usr/lib/audiofix.dylib /usr/lib/bbspoof.dylib /usr/libexec/thermalmonitord /usr/libexec/audiomxd /Library/Audio/Tunings/D79 2>&1 || true
+		ls -la /usr/lib/audiofix.dylib /usr/lib/bbspoof.dylib /usr/libexec/thermalmonitord /usr/libexec/audiomxd /Library/Audio/Plug-Ins/HAL/VirtualAudio.plugin/VirtualAudio* /Library/Audio/Tunings/D79 2>&1 || true
+		BOARD_DIR=$(sysctl -n hw.model | sed "s/AP$//")
+		echo ""
+		echo "-- D79 Real Tuning Plist Counts ($BOARD_DIR) --"
+		for sub in VPV5 AU VAD; do
+			cnt=$(find "/Library/Audio/Tunings/$BOARD_DIR/$sub" -maxdepth 1 -type f \( -name "d79-*" -o -name "d79_*" \) 2>/dev/null | wc -l)
+			sym=$(find "/Library/Audio/Tunings/$BOARD_DIR/$sub" -maxdepth 1 -type l \( -name "d79-*" -o -name "d79_*" \) 2>/dev/null | wc -l)
+			echo "  $sub: real=$((cnt+0)) symlink=$((sym+0))"
+		done
 		echo ""
 		echo "-- Thermal Status --"
 		ls -la /System/Library/ThermalMonitor/$(sysctl -n hw.model)-Info.plist* 2>&1 || true

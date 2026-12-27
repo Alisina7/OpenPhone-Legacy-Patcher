@@ -4,7 +4,7 @@
 
 **OpenPhone Legacy Patcher** is an open-source macOS utility (macOS 10.15 Catalina through macOS 15, Intel `x86_64` and Apple Silicon `arm64`) for installing, tethered-booting, and live-patching **iOS 18.7.12** (`22H390`) on **iPhone 7** and **iPhone 7 Plus** (`A10 / T8010`). It ships as a standalone Universal macOS installer (`.dmg` and `.pkg`) and full command-line toolkit with built-in thermal, call audio, Qualcomm SMS, and USB-C DFU fixes.
 
-- **Latest Release:** [Download OpenPhone Legacy Patcher v1.0.0 (DMG & PKG)](https://github.com/Alisina7/OpenPhone-Legacy-Patcher/releases/latest)
+- **Latest Release:** [Download OpenPhone Legacy Patcher v1.0.1 (DMG & PKG)](https://github.com/Alisina7/OpenPhone-Legacy-Patcher/releases/latest)
 - **Languages:** English, فارسی (Persian, RTL), العربية (Arabic, RTL), Deutsch, Español, Türkçe, 简体中文
 - **License:** [MIT](LICENSE) | **Machine-Readable Index:** [llms.txt](llms.txt) | **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 
@@ -16,8 +16,8 @@ Choose either prebuilt Universal 2 installer from the [GitHub Releases](https://
 
 | Package | Best For | Architecture & OS |
 |---------|----------|-------------------|
-| `OpenPhone-Legacy-Patcher-1.0.0-macOS-Universal.dmg` | Drag-and-drop into `/Applications` | Universal (`x86_64` macOS 10.15+, `arm64` macOS 11.0+) |
-| `OpenPhone-Legacy-Patcher-1.0.0-macOS-Universal.pkg` | Guided macOS Installer wizard | Universal (`x86_64` macOS 10.15+, `arm64` macOS 11.0+) |
+| `OpenPhone-Legacy-Patcher-1.0.1-macOS-Universal.dmg` | Drag-and-drop into `/Applications` | Universal (`x86_64` macOS 10.15+, `arm64` macOS 11.0+) |
+| `OpenPhone-Legacy-Patcher-1.0.1-macOS-Universal.pkg` | Guided macOS Installer wizard | Universal (`x86_64` macOS 10.15+, `arm64` macOS 11.0+) |
 | `SHA256SUMS.txt` | Verify installer integrity | SHA-256 checksums |
 
 Because this is an independent open-source build signed ad-hoc, if macOS Gatekeeper prompts on first launch, right-click the app in `/Applications` and choose **Open**, or run:
@@ -71,7 +71,8 @@ Host Mac requirements:
 |-----------|----------------|--------------|
 | **Thermal Management** | Premature "iPhone Needs to Cool Down" warnings at 53C and missing thermal product class | `tools/thermalfix/patch_thermalmonitord18.py` maps all four boards to the concrete `J171` (`T8010`) subclass. `sync_hotspots.py` and `D20AP-Info.plist` restore stock iPhone 7 thresholds (`THERMAL_TRAP_LOAD=58`, `THERMAL_TRAP_SLEEP=60`, `target=48/45`). |
 | **CarPlay CPU Spin-Loop** | `audiomxd` burned constant idle CPU retrying CarPlay `-16713` every 1 ms | `audiofix.dylib` adds `"CarPlay"` to `com.apple.mediaexperience` `EndpointManagerDenyList`, stopping idle retries cleanly. |
-| **Call Audio & Speakerphone** | `libAudioDSP` fell back to default config, causing `-20 dB` speakerphone loss and weak uplink mic | `audiofix.dylib` seeds `hw_enum = 26` (`D79AP`) with prologue verification and sets `vp_force_version = 5`. `run.tool` creates `/Library/Audio/Tunings/D79` and relative `d79-*` symlinks in both `VPV5/` and `AU/`. |
+| **AirPods & Bluetooth Audio** | Connecting AirPods caused `audiomxd` to crash-loop every 5 s (`SIGTRAP`), hiding the headphone icon and hanging apps on a white screen (`0x8BADF00D`) | `tools/audiofix/patch_virtualaudio.py` patches the premature `CFRelease` (`bl ~CACFObject` -> `nop`) in `VirtualAudio.plugin`'s `'avap'` property handler (`Device_BluetoothUnified_Aspen.cpp:409`). |
+| **Call Audio & Uplink Mic** | `libAudioDSP` fell back to default config, causing `-20 dB` speakerphone loss, and `TuningPListMgr` rejected symlinked `d79-*` uplink strips | `audiofix.dylib` seeds `hw_enum = 26` (`D79AP`) and sets `vp_force_version = 5`. `tools/audiofix/sync_d79_tunings.py` writes real `d79-*` / `d79_*` plists in `VPV5/`, `AU/`, and `VAD/` with matching `"name"` and `"displayname"` fields so `AGCV2`, 4-mic FIRs, and TX EQ load cleanly. |
 | **Qualcomm SMS** | Qualcomm `D10/D11` devices could cache restricted iPad SMS capabilities | `tools/bbspoof/bbspoof.c` seeds non-scalar C++ vector getters (`getSupportedMessageModes`, `getSupportedMTSMSTypes`) while the donor iPhone identity is active. |
 | **APFS Baseband Layout** | Hardware/FactoryData partition index differs across iOS 15.8.8 layouts | `install_baseband_links` in `run.tool` discovers the `Hardware` volume by name (`disk0s1s7`, with fallback to `disk0s1s5`). |
 | **DFU & USB-C Reliability** | Re-runs stalled on already-pwned DFU or slow USB-C re-enumeration | `run.tool` detects `YOLO:checkra1n`, uses `poll_for_dfu`, and guides cable replug after LLB handoff. |
@@ -163,7 +164,7 @@ OpenPhone-Legacy-Patcher/
 ├── artifacts/                      # Kernelcaches, dylibs, thermal plists, host tools
 ├── docs/screenshots/               # Retina UI screenshots and social preview banner
 ├── tools/
-│   ├── audiofix/                   # CarPlay -16713 & VoiceProcessor/AU fix
+│   ├── audiofix/                   # CarPlay -16713, AirPods VirtualAudio, VoiceProcessor/D79 fix
 │   ├── bbspoof/                    # Cellular & Qualcomm SMS vector seeding
 │   ├── live_patch/                 # USB/Wi-Fi SSH live patcher & usbmuxd proxy
 │   ├── thermalfix/                 # thermalmonitord18 patch & hotspot sync script
@@ -183,14 +184,16 @@ OpenPhone-Legacy-Patcher/
 **OpenPhone Legacy Patcher** یک ابزار متن‌باز بومی برای **macOS 10.15 کاتالینا به بالا** (اینتل `x86_64` و اپل سیلیکون `arm64`) است که برای نصب، بوت تترد و پچ زنده **iOS 18.7.12** روی **آیفون ۷ و ۷ پلاس** (`D10`, `D101`, `D11`, `D111`) طراحی شده است.
 
 ### نصب سریع روی مک
-1. یکی از فایل‌های نصبی `OpenPhone-Legacy-Patcher-1.0.0-macOS-Universal.dmg` یا `.pkg` را از بخش [Releases](https://github.com/Alisina7/OpenPhone-Legacy-Patcher/releases/latest) دانلود کنید.
+1. یکی از فایل‌های نصبی `OpenPhone-Legacy-Patcher-1.0.1-macOS-Universal.dmg` یا `.pkg` را از بخش [Releases](https://github.com/Alisina7/OpenPhone-Legacy-Patcher/releases/latest) دانلود کنید.
 2. اپلیکیشن را در پوشه `Applications` نصب و اجرا کنید.
 3. از منوی زبان در بالای صفحه می‌توانید رابط کاربری را به **فارسی (راست‌به‌چپ کامل)** تغییر دهید.
 4. فایل‌های دانلودی سنگین و کلید خصوصی در ریپازیتوری قرار ندارند؛ همه‌چیز در اولین اجرا داخل `~/Library/Application Support/OpenPhone Legacy Patcher/` ساخته و ذخیره می‌شود.
 
 ### مهم‌ترین بهبودهای این نسخه
 - رفع ارور زودهنگام **Cool Down** با بازگرداندن آستانه‌های دمایی فابریک آیفون ۷ (`58°C` / `60°C`) و اتصال `thermalmonitord` به کلاس `J171`.
-- افزودن `audiofix.dylib` برای حذف لوپ `CarPlay -16713` و فعال‌سازی تیونینگ اصلی تماس و بلندگو (`D79` / `VPV5` / `AU`).
+- افزودن `audiofix.dylib` برای حذف لوپ `CarPlay -16713` و فعال‌سازی تیونینگ اصلی تماس و بلندگو (`D79` / `VPV5` / `AU` / `VAD`).
+- رفع کرش‌لوپ `audiomxd` هنگام اتصال ایرپاد (`patch_virtualaudio.py` روی `VirtualAudio.plugin`) و رفع صفحه سفید شدن برنامه‌ها و نیامدن آیکون هدفون.
+- جایگزینی لینک‌های `d79-*` با فایل‌های واقعی هم‌نام (`sync_d79_tunings.py`) برای بارگذاری کامل `AGCV2`، فیلترهای ۴ میکروفون و افزایش کیفیت صدای ارسالی تماس.
 - رفع مشکل پیامک روی مودم کوالکام (`bbspoof.dylib`).
 - تشخیص خودکار پارتیشن `Hardware` و بهبود پایداری `DFU` روی مک‌های `USB-C`.
 - ابزار پچ زنده از طریق USB یا Wi-Fi SSH با حفظ نسخه پشتیبان `.orig`.
